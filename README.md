@@ -1,6 +1,6 @@
 # L'Écho
 
-**A pronunciation coach that scores *how* French learners speak (intonation, rhythm and stress) against native speakers, not just *what* they say.**
+**A pronunciation coach that scores *how* French learners speak (intonation, rhythm and stress) against native speakers, using shadowing, a practice technique backed by language-acquisition research.**
 
 <img width="1370" height="903" alt="L'Écho dashboard" src="https://github.com/user-attachments/assets/6a4c074a-dfe2-4a32-b33b-4a9733f036ba" />
 
