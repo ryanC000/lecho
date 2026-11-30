@@ -36,7 +36,7 @@ Keep the existing local-setup sections. This adds a layer above them; it does no
 **Blocked by:** nothing, but it is worth writing **after** 05 has actually been stood up — a README
 claiming a verified deployment that has never run once is the kind of thing an interviewer checks.
 
-**Status:** ready-for-agent
+**Status:** done (`d7c4751`). Scope changed by the owner: a recruiter-facing keyword overview, with no setup sections or deep internals. The old setup README is kept locally as the gitignored `README.legacy.md`.
 
 - [ ] Architecture diagram in the README, rendering correctly on GitHub
 - [ ] The queue's purpose stated as independent scaling, in one sentence, near the top
