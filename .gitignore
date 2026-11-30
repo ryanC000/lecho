@@ -72,3 +72,5 @@ package-lock.json
 .playwright-mcp
 .claude/
 skills-lock.json
+# Local reference
+README.legacy.md

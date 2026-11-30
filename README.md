@@ -1,113 +1,55 @@
-# L'Écho: Shadowing Practice App
+# L'Écho
 
-This repository contains the source code for L'Écho, a web application designed to help language learners compare their speech recordings against native reference audio.
+**A pronunciation coach that scores *how* French learners speak (intonation, rhythm and stress) against native speakers, not just *what* they say.**
 
-^_^
+<img width="1370" height="903" alt="L'Écho dashboard" src="https://github.com/user-attachments/assets/6a4c074a-dfe2-4a32-b33b-4a9733f036ba" />
 
-<img width="1370" height="903" alt="Dashboard" src="https://github.com/user-attachments/assets/6a4c074a-dfe2-4a32-b33b-4a9733f036ba" />
+## Overview
 
-## Setup & Installation
+Speech-to-text language apps mark a sentence "correct" as long as the words are right, even when it's delivered with a flat tone or an English rhythm. That is the plateau advanced learners hit. L'Écho is built around **shadowing**: learners speak along with a native recording, and the app compares the two acoustically. It scores pitch, rhythm and energy, then shows exactly where the learner drifted from the native speaker.
 
-Follow these steps to set up the backend and frontend services locally.
+## Key Features
 
-### 1. Backend Server Setup
+- **Shadowing practice**: native audio plays while the learner records over it, with headphone-leak detection
+- **Prosody scoring**: 0–100 scores for pitch, rhythm and energy, plus an overall score
+- **Interactive pitch-contour chart** overlaying the learner's voice on the native speaker's
+- **Word-level feedback**: tips tied to specific words ("intonation dropped on *les amis*")
+- **Karaoke-style transcript** synced to playback
+- **Practice history** and progress dashboard
+- **Authentication**: email/password and Google Sign-In (OAuth 2.0, JWT)
 
-The backend is built with FastAPI and runs on Python 3.10+.
+## Architecture
 
-1.  Open your terminal and navigate to the backend directory:
-    ```bash
-    cd backend
-    ```
-2.  (Optional but recommended) Create and activate a Python virtual environment:
-    ```bash
-    python -m venv venv
-    # On Windows (Command Prompt/Powershell):
-    .\venv\Scripts\activate
-    # On macOS/Linux:
-    source venv/bin/activate
-    ```
-3.  Install Python dependencies listed in **[backend/requirements.txt](file:///c:/Users/Chiew%20Yuit%20Shuin%20Rya/Projects/lecho/backend/requirements.txt)**:
-    ```bash
-    pip install -r requirements.txt
-    ```
-4.  Run the development server using Uvicorn:
-    ```bash
-    uvicorn api.main:app --reload
-    ```
-    *   The API server will run at: `http://127.0.0.1:8000`
-    *   Interactive API docs can be viewed at: `http://127.0.0.1:8000/docs`
-
----
-
-### 2. Frontend Application Setup
-
-The frontend is built using React, Vite, and CSS. It requires Node.js (v18+ recommended).
-
-1.  Open a new terminal window and navigate to the frontend directory:
-    ```bash
-    cd frontend
-    ```
-2.  Install Javascript dependencies listed in **[frontend/package.json]**:
-    ```bash
-    npm install
-    ```
-3.  Start the local Vite development server:
-    ```bash
-    npm run dev
-    ```
-    *   The frontend application will be hosted at: `http://localhost:5173`
-
----
-
-### 3. Google Sign-In (optional)
-
-Email/password login works with no configuration. To enable "Continue with Google"
-you need your own OAuth client ID — creating it is a manual step in the Google Cloud
-console, documented in **[backend/.env.example](file:///c:/Users/Chiew%20Yuit%20Shuin%20Rya/Projects/lecho/backend/.env.example)**.
-
-Once you have the ID, put the *same* value in both places:
-
-```bash
-cp backend/.env.example backend/.env       # GOOGLE_CLIENT_ID=...
-cp frontend/.env.example frontend/.env     # VITE_GOOGLE_CLIENT_ID=...
+```mermaid
+flowchart LR
+    U[React SPA] --> I[NGINX Ingress]
+    I --> A[FastAPI REST API]
+    A -- scoring jobs --> Q[(AWS SQS)]
+    Q --> W[Python audio workers<br/>scaled on Kubernetes]
+    A --> DB[(PostgreSQL)]
+    A --> S3[(AWS S3)]
+    W --> DB
+    W --> S3
 ```
 
-Then start the backend with `uvicorn api.main:app --reload --env-file .env` and restart
-Vite. Until it is configured the button is hidden and `POST /auth/google` returns 503.
+L'Écho uses an **asynchronous, event-driven architecture**. The API accepts an upload and returns immediately, and audio analysis runs on a separate pool of workers fed by a message queue. That pool **scales horizontally on Kubernetes** without affecting API capacity.
 
-Google sign-in creates an account keyed on the verified email address, with no password;
-if that email already has a password account, it signs into that account instead.
+## Technical Highlights
 
----
+- **Digital signal processing**: pitch tracking (Praat/Parselmouth), Dynamic Time Warping alignment, noise reduction (SciPy)
+- **Speech AI**: Whisper speech recognition and forced alignment for word-level feedback
+- **Distributed job queue**: AWS SQS with a dead-letter queue and automatic retries
+- **Containerized microservices**: Docker images deployed on Kubernetes behind a single-origin Ingress
+- **Cloud-agnostic infrastructure layer**: the same code runs locally (SQLite, local disk) or in the cloud (PostgreSQL, S3, SQS)
+- **Production readiness**: automated test suites, structured logging, health and readiness probes, a data-driven calibration of the scoring model
 
-### 4. Backend layout
+## Tech Stack
 
-The backend is organized by role; `backend/` is the import root, so all commands
-below run from `backend/` with the venv python.
-
-| Folder | Contents |
+| Layer | Technologies |
 | --- | --- |
-| `api/` | FastAPI app, routers, request/response schemas, auth dependencies |
-| `domain/` | Pure logic: the `dsp/` scoring package, content gate, job gates |
-| `ingest/` | Bytes in → stored, validated, catalogued `AudioAsset` |
-| `infra/` | SQLAlchemy models, engine/session, migrations, the storage seam |
-| `worker/` | Transport-independent scoring orchestrator (`worker.core.run`) |
-| `tools/` | Offline CLIs (seed, calibrate, native ingest, alignment) |
-| `tests/` | Pytest suite — `pytest` from `backend/` |
-
-Dependencies point one way: `api → domain, ingest, infra, worker`, `worker →
-domain, infra`, `ingest → infra`, and `domain` imports nothing internal.
-
-The scoring worker runs in-process via FastAPI `BackgroundTasks` today; Phase 3
-swaps that dispatch for SQS without touching `worker.core.run`.
-
-### 5. Offline tools
-
-Run as modules so `backend/` stays the import root:
-
-```bash
-python -m tools.seed                     # reset + seed the dev database (destructive)
-python -m tools.ingest_native <file.wav> --practice-id 3   # add a native reference clip
-python -m tools.calibrate --smoke        # scoring harness on synthetic audio
-python -m tools.align_natives            # word alignments (needs the `mfa` conda env)
-```
+| Frontend | React 19, Vite, Tailwind CSS, wavesurfer.js, Web Audio API |
+| Backend | Python, FastAPI, SQLAlchemy, REST, JWT, OAuth 2.0 |
+| Audio / ML | NumPy, SciPy, Parselmouth (Praat), faster-whisper, Montreal Forced Aligner |
+| Data | PostgreSQL (Supabase), AWS S3 |
+| Infrastructure | AWS SQS, Docker, Docker Compose, Kubernetes, NGINX |
+| Testing | pytest, Vitest, React Testing Library |
